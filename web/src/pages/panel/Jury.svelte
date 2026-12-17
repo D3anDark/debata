@@ -2,6 +2,7 @@
   import { copyText } from '../../lib/clipboard'
   import Icon from '../../lib/Icon.svelte'
   import JuryCard from '../../lib/JuryCard.svelte'
+  import QrCode from '../../lib/QrCode.svelte'
   import { codesApi, inviteLink, session } from '../../lib/sync.svelte'
   import { localized } from '../../lib/i18n.svelte'
   import { sideTeams } from '../../lib/timing'
@@ -34,10 +35,19 @@
       mode: 'Tryb oceniania',
       judges: 'Sędziowie',
       addJudges: 'Dodaj sędziów, by zbierać ich oceny.',
-      linksHint: 'Każdy sędzia może dostać własny link i wypełniać kartę na swoim telefonie. Ustawień debaty nie zmieni.',
+      linksHint: 'Każdy sędzia może dostać własny link albo zeskanować kod QR i wypełniać kartę na swoim telefonie. Ustawień debaty nie zmieni.',
       undecided: 'Brak decyzji',
       copyLinkFor: (name: string) => `Kopiuj link dla sędziego ${name}`,
       copyLink: 'Kopiuj link dla sędziego',
+      qrFor: (name: string) => `Pokaż kod QR dla sędziego ${name}`,
+      qr: 'Kod QR dla sędziego',
+      qrTitle: 'Karta sędziego',
+      qrHint: 'Niech sędzia zeskanuje kod aparatem telefonu. Otworzy się jego karta.',
+      qrAlt: (name: string) => `Kod QR z linkiem dla sędziego ${name}`,
+      qrOf: (n: number, total: number) => `${n} z ${total}`,
+      prevJudge: 'Poprzedni sędzia',
+      nextJudge: 'Następny sędzia',
+      close: 'Zamknij',
       removeJudge: (name: string) => `Usuń sędziego ${name}`,
       judgeName: 'Imię sędziego',
       add: 'Dodaj',
@@ -67,10 +77,19 @@
       mode: 'Scoring mode',
       judges: 'Judges',
       addJudges: 'Add judges to collect their scores.',
-      linksHint: 'Each judge can get their own link and fill in the ballot on their phone. They cannot change the debate settings.',
+      linksHint: 'Each judge can get their own link or scan a QR code and fill in the ballot on their phone. They cannot change the debate settings.',
       undecided: 'No decision',
       copyLinkFor: (name: string) => `Copy link for judge ${name}`,
       copyLink: 'Copy link for judge',
+      qrFor: (name: string) => `Show QR code for judge ${name}`,
+      qr: 'QR code for judge',
+      qrTitle: "Judge's ballot",
+      qrHint: 'Have the judge scan the code with their phone camera. It opens their ballot.',
+      qrAlt: (name: string) => `QR code with the link for judge ${name}`,
+      qrOf: (n: number, total: number) => `${n} of ${total}`,
+      prevJudge: 'Previous judge',
+      nextJudge: 'Next judge',
+      close: 'Close',
       removeJudge: (name: string) => `Remove judge ${name}`,
       judgeName: "Judge's name",
       add: 'Add',
@@ -130,6 +149,36 @@
   }
   $effect(() => () => clearTimeout(copyTimer))
 
+  let qrDialog = $state<HTMLDialogElement>()
+  let qrJudge = $state<number | null>(null)
+  let qrLink = $state<string | null>(null)
+  const qrIndex = $derived(jury.judges.findIndex((j) => j.id === qrJudge))
+
+  /** Ignores a reply for a judge the dialog has already moved past. */
+  async function showQr(j: Judge) {
+    qrJudge = j.id
+    qrLink = null
+    if (!qrDialog?.open) qrDialog?.showModal()
+    const r = await codesApi.create(j.name, j.id)
+    if (qrJudge !== j.id) return
+    if (!r.ok) {
+      qrDialog?.close()
+      return toast(r.error)
+    }
+    qrLink = inviteLink(session.room, r.value.code)
+  }
+  function stepQr(by: number) {
+    const n = jury.judges.length
+    if (n > 1 && qrIndex >= 0) showQr(jury.judges[(qrIndex + by + n) % n])
+  }
+  function qrKey(e: KeyboardEvent) {
+    if (e.key === 'ArrowLeft') stepQr(-1)
+    else if (e.key === 'ArrowRight') stepQr(1)
+  }
+  $effect(() => {
+    if (qrJudge !== null && qrIndex < 0) qrDialog?.close()
+  })
+
   const juryVerdict = $derived.by((): Verdict | null => {
     if (!result || result.votes[0] + result.votes[1] === 0) return null
     const [p, o] = result.votes
@@ -184,6 +233,9 @@
                   onclick={() => copyJudgeLink(j)}
                 >
                   <Icon name={copied === j.id ? 'check' : 'copy'} />
+                </button>
+                <button class="btn ghost icon small" aria-label={T.qrFor(j.name)} title={T.qr} onclick={() => showQr(j)}>
+                  <Icon name="qr" />
                 </button>
               {/if}
               <button class="btn ghost icon small" aria-label={T.removeJudge(j.name)} onclick={() => removeJudge(j.id, j.name)}>
@@ -241,7 +293,90 @@
   </section>
 </div>
 
+<dialog bind:this={qrDialog} class="qr" onclose={() => (qrJudge = null)} onkeydown={qrKey} aria-labelledby="qr-title">
+  {#if qrIndex >= 0}
+    {@const j = jury.judges[qrIndex]}
+    <div class="qr-body">
+      <div>
+        <p class="eyebrow" id="qr-title">{T.qrTitle}</p>
+        <h3>{j.name}</h3>
+      </div>
+      <div class="qr-code">
+        {#if qrLink}
+          <QrCode text={qrLink} label={T.qrAlt(j.name)} />
+        {/if}
+      </div>
+      <p class="hint">{T.qrHint}</p>
+      <div class="qr-actions">
+        {#if jury.judges.length > 1}
+          <button class="btn icon" aria-label={T.prevJudge} title={T.prevJudge} onclick={() => stepQr(-1)}>
+            <Icon name="prev" />
+          </button>
+          <span class="qr-count">{T.qrOf(qrIndex + 1, jury.judges.length)}</span>
+          <button class="btn icon" aria-label={T.nextJudge} title={T.nextJudge} onclick={() => stepQr(1)}>
+            <Icon name="next" />
+          </button>
+        {/if}
+        <button class="btn primary close" onclick={() => qrDialog?.close()}>{T.close}</button>
+      </div>
+    </div>
+  {/if}
+</dialog>
+
 <style>
+  .qr {
+    width: min(420px, calc(100% - 2 * var(--space-4)));
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-floating);
+    outline: none;
+  }
+  .qr::backdrop {
+    background: oklch(0% 0 0 / 0.35);
+  }
+  .qr[open],
+  .qr[open]::backdrop {
+    animation: fade var(--duration-standard) ease;
+  }
+  .qr-body {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    text-align: center;
+  }
+  .qr-body h3 {
+    font-size: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+  .qr-code {
+    aspect-ratio: 1;
+    width: min(100%, 320px);
+    margin: 0 auto;
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+  }
+  .qr-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .qr-count {
+    min-width: 4em;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .qr-actions .close {
+    margin-left: auto;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .qr[open],
+    .qr[open]::backdrop {
+      animation: none;
+    }
+  }
   .modes {
     flex-direction: column;
   }
