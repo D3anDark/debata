@@ -1,0 +1,8 @@
+**/node_modules
+web/dist
+server/target
+server/dane
+**/*.json.tmp
+**/*.json.bad
+server/debata.json
+.git

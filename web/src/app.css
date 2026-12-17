@@ -1,0 +1,359 @@
+/* Neutral ramp, shadows, easing curves and the spring follow Arc
+   (https://uiarc.dev, MIT License, Copyright (c) 2026 Elia Kuratli). */
+:root {
+  color-scheme: light dark;
+  --font-ui: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Roboto, sans-serif;
+  --font-display: var(--font-ui);
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --font-serif: 'Noto Serif', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 20px;
+  --radius-pill: 999px;
+
+  /* Layer scale */
+  --z-raised: 1;
+  --z-overlay: 10;
+  --z-toast: 20;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* Critically damped: settles without overshoot. */
+  --ease-spring: linear(0, 0.0213, 0.0739, 0.1443, 0.2235, 0.305, 0.3849, 0.4606, 0.5305, 0.594, 0.6508, 0.7011, 0.7452, 0.7836, 0.8168, 0.8454, 0.8699, 0.8907, 0.9084, 0.9234, 0.9361, 0.9467, 0.9557, 0.9632, 0.9694, 0.9747, 0.979, 0.9826, 0.9857, 0.9882, 0.9902, 0.992, 0.9934, 0.9946, 0.9955, 0.9963, 1);
+  --duration-fast: 150ms;
+  --duration-standard: 200ms;
+  --duration-spring: 440ms;
+
+  --bg: oklch(97.8% 0.003 85);
+  --surface: oklch(100% 0 0);
+  --surface-2: oklch(95.6% 0.003 85);
+  --border: oklch(91.5% 0.003 85);
+  --border-strong: oklch(82% 0.003 85);
+  --text: oklch(17% 0.005 85);
+  --text-muted: oklch(46% 0.006 85);
+  --focus: oklch(52% 0.17 258);
+
+  --shadow-resting: 0 1px 2px oklch(0% 0 0 / 0.04);
+  --shadow-raised: 0 6px 18px oklch(0% 0 0 / 0.07), 0 1px 3px oklch(0% 0 0 / 0.04);
+  --shadow-floating: 0 20px 48px oklch(0% 0 0 / 0.11), 0 3px 10px oklch(0% 0 0 / 0.05);
+
+  --prop: oklch(50% 0.17 258);
+  --prop-soft: oklch(94.5% 0.03 258);
+  --opp: oklch(53% 0.19 27);
+  --opp-soft: oklch(94.5% 0.03 27);
+  --neutral-soft: oklch(93% 0.003 85);
+
+  --ok: oklch(50% 0.12 162);
+  --warn: oklch(55% 0.13 68);
+  --danger: oklch(53% 0.2 22);
+  --danger-soft: oklch(94.5% 0.03 22);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: oklch(16.5% 0.004 260);
+    --surface: oklch(20.5% 0.005 260);
+    --surface-2: oklch(25% 0.006 260);
+    --border: oklch(28.5% 0.006 260);
+    --border-strong: oklch(40% 0.006 260);
+    --text: oklch(96% 0.003 85);
+    --text-muted: oklch(72% 0.006 260);
+    --focus: oklch(74% 0.12 258);
+    --shadow-resting: 0 1px 2px oklch(0% 0 0 / 0.2);
+    --shadow-raised: 0 8px 22px oklch(0% 0 0 / 0.28);
+    --shadow-floating: 0 22px 55px oklch(0% 0 0 / 0.4);
+    --prop: oklch(72% 0.13 258);
+    --prop-soft: oklch(29% 0.06 258);
+    --opp: oklch(72% 0.15 27);
+    --opp-soft: oklch(29% 0.06 27);
+    --neutral-soft: oklch(27% 0.006 260);
+    --ok: oklch(77% 0.14 162);
+    --warn: oklch(82% 0.13 78);
+    --danger: oklch(70% 0.17 22);
+    --danger-soft: oklch(29% 0.07 22);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: oklch(16.5% 0.004 260);
+  --surface: oklch(20.5% 0.005 260);
+  --surface-2: oklch(25% 0.006 260);
+  --border: oklch(28.5% 0.006 260);
+  --border-strong: oklch(40% 0.006 260);
+  --text: oklch(96% 0.003 85);
+  --text-muted: oklch(72% 0.006 260);
+  --focus: oklch(74% 0.12 258);
+  --shadow-resting: 0 1px 2px oklch(0% 0 0 / 0.2);
+  --shadow-raised: 0 8px 22px oklch(0% 0 0 / 0.28);
+  --shadow-floating: 0 22px 55px oklch(0% 0 0 / 0.4);
+  --prop: oklch(72% 0.13 258);
+  --prop-soft: oklch(29% 0.06 258);
+  --opp: oklch(72% 0.15 27);
+  --opp-soft: oklch(29% 0.06 27);
+  --neutral-soft: oklch(27% 0.006 260);
+  --ok: oklch(77% 0.14 162);
+  --warn: oklch(82% 0.13 78);
+  --danger: oklch(70% 0.17 22);
+  --danger-soft: oklch(29% 0.07 22);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.45;
+  letter-spacing: -0.006em;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  min-height: 100%;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--focus) 80%, transparent);
+  outline-offset: 2px;
+}
+
+.card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--shadow-resting);
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: var(--shadow-resting);
+  font-weight: 560;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  text-decoration: none;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-fast) var(--ease-out);
+}
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn.primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+.btn.primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--text) 86%, var(--bg));
+  border-color: transparent;
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.btn.ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+}
+.btn.danger {
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 35%, var(--border));
+}
+.btn.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: color-mix(in oklab, var(--danger) 50%, var(--border));
+}
+.btn.large {
+  min-height: 52px;
+  padding: 0 var(--space-5);
+  font-size: 1.05rem;
+  border-radius: 14px;
+}
+.btn.small {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  font-size: 0.875rem;
+  border-radius: var(--radius-s);
+}
+.btn.icon {
+  padding: 0;
+  width: 40px;
+}
+.btn.icon.small {
+  width: 32px;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+.field > span {
+  font-size: 0.82rem;
+  font-weight: 560;
+  color: var(--text-muted);
+}
+.input {
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
+}
+.input:hover {
+  border-color: var(--border-strong);
+}
+.input:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus) 22%, transparent);
+}
+textarea.input {
+  resize: vertical;
+  min-height: 72px;
+}
+
+kbd {
+  font-family: var(--font-ui);
+  font-size: 0.72em;
+  font-weight: 600;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.6;
+}
+kbd.arrow {
+  font-size: 1em;
+  line-height: 1;
+}
+
+.side-0 {
+  --side: var(--prop);
+  --side-soft: var(--prop-soft);
+}
+.side-1 {
+  --side: var(--opp);
+  --side-soft: var(--opp-soft);
+}
+.side-none {
+  --side: var(--text-muted);
+  --side-soft: var(--neutral-soft);
+}
+
+/* Segmented control: a radiogroup of buttons. */
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+}
+.segmented button {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 550;
+  cursor: pointer;
+}
+.segmented button[aria-checked='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

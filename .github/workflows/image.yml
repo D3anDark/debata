@@ -1,0 +1,28 @@
+name: image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: podman build -t ghcr.io/d3andark/debata:latest -t ghcr.io/d3andark/debata:${{ github.sha }} .
+      - name: Push
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          podman push ghcr.io/d3andark/debata:${{ github.sha }}
+          podman push ghcr.io/d3andark/debata:latest
