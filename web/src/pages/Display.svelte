@@ -243,12 +243,12 @@
     {@const decided = sidesDecided(snap)}
     {#if snap.screen === 'lobby'}
     <section class="lobby">
-      <p class="kicker">{T.kicker}</p>
-      <h1 class="motion" class:placeholder={!snap.motion}>
+      <p class="kicker enter">{T.kicker}</p>
+      <h1 class="motion enter" class:placeholder={!snap.motion}>
         {snap.motion || T.motionSoon}
       </h1>
       {#if prepLeft !== null}
-        <p class="prep" role="timer">
+        <p class="prep enter" role="timer">
           {#if prepLeft > 0}
             <span>{T.startsIn(snap.prepStartAt)}</span>
             <strong>{formatSecs(Math.ceil(prepLeft / 1000))}</strong>
@@ -257,7 +257,7 @@
           {/if}
         </p>
       {/if}
-      <div class="versus">
+      <div class="versus enter">
         {#each teams as team, side (side)}
           <div class="team side-{decided ? side : 'none'}">
             <span class="monogram" aria-hidden="true">{initials(team.name)}</span>
@@ -275,7 +275,7 @@
     </section>
   {:else if snap.screen === 'toss'}
     <section class="toss-screen">
-      <p class="kicker">{T.toss}</p>
+      <p class="kicker enter">{T.toss}</p>
       {#if snap.toss}
         {#key snap.toss.id}
           <Coin names={snap.toss.names} ageMs={tossAge()} size={240}>
@@ -295,10 +295,10 @@
     </section>
   {:else if snap.screen === 'results'}
     <section class="results">
-      <p class="kicker">{T.results}</p>
-      {#if snap.motion}<h1 class="motion small">{snap.motion}</h1>{/if}
+      <p class="kicker enter">{T.results}</p>
+      {#if snap.motion}<h1 class="motion small enter">{snap.motion}</h1>{/if}
       {#if snap.verdict}
-        <div class="verdict {snap.verdict === 'draw' ? 'side-none' : snap.verdict === 'proposition' ? 'side-0' : 'side-1'}">
+        <div class="verdict reveal {snap.verdict === 'draw' ? 'side-none' : snap.verdict === 'proposition' ? 'side-0' : 'side-1'}">
           {#if snap.verdict === 'draw'}
             <span>{T.verdict}</span><strong>{T.draw}</strong>
           {:else}
@@ -311,7 +311,7 @@
       {/if}
       {#if snap.juryResult && snap.juryResult.votes[0] + snap.juryResult.votes[1] > 0}
         {@const jury = snap.juryResult}
-        <div class="jury-result" aria-label={T.juryVotes}>
+        <div class="jury-result enter" aria-label={T.juryVotes}>
           {#each [0, 1] as const as s (s)}
             <div class="side-{s}">
               <strong>{jury.votes[s]}</strong>
@@ -321,7 +321,7 @@
           {/each}
         </div>
       {/if}
-      <div class="tallies">
+      <div class="tallies enter">
         {#if snap.votes.before}
           <VoteBar tally={snap.votes.before} {teams} label={T.voteBefore} />
         {/if}
@@ -337,10 +337,10 @@
       </div>
     </section>
   {:else if turn}
-    <header class="top">
+    <header class="top enter">
       {#if snap.motion}<p class="motion-line"><span>{T.motion}</span> {snap.motion}</p>{/if}
     </header>
-    <section class="stage">
+    <section class="stage enter">
       {#each [0, 1] as const as side (side)}
         <aside class="roster side-{side}">
           <h2>{teams[side].name}</h2>
@@ -361,8 +361,10 @@
       {/each}
 
       <div class="center side-{turn.side ?? 'none'}">
-        <p class="role">{turnRole(snap, turn)}</p>
-        <h1 class="speaker">{speakerName(snap, turn)}</h1>
+        {#key turn.id}
+          <p class="role enter">{turnRole(snap, turn)}</p>
+          <h1 class="speaker enter">{speakerName(snap, turn)}</h1>
+        {/key}
         <TimerFace {turn} settings={snap.settings} {elapsed} {running} />
         <div class="poi-slot">
           {#if snap.poi && poiLeft != null && poiLeft > -POI_LINGER_MS}
@@ -377,7 +379,7 @@
         </div>
       </div>
     </section>
-    <footer class="next">
+    <footer class="next enter">
       {#if next}
         <span>{T.next}</span>
         <strong class="side-{next.side ?? 'none'}">{speakerName(snap, next)}</strong>
@@ -560,11 +562,50 @@
     gap: var(--space-3);
   }
 
+  /* While the room waits, the two side colors roam the lower half and pulse
+     in turn, like a tug of war. Each glow is its own layer animated by
+     transform and opacity only, so the loop stays on the compositor. */
   .tinted {
-    background:
-      radial-gradient(ellipse 60% 70% at 0% 100%, var(--prop-soft), transparent),
-      radial-gradient(ellipse 60% 70% at 100% 100%, var(--opp-soft), transparent),
-      var(--bg);
+    isolation: isolate;
+  }
+  .tinted::before,
+  .tinted::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    bottom: -70vh;
+    left: -60vw;
+    width: 120vw;
+    height: 140vh;
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--prop) 30%, transparent), transparent);
+    animation:
+      roam 13s ease-in-out infinite alternate,
+      pulse 4s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+  .tinted::after {
+    left: auto;
+    right: -60vw;
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--opp) 30%, transparent), transparent);
+    animation-duration: 16s, 4s;
+    animation-delay: 0s, -4s;
+    --dir: -1;
+  }
+  @keyframes roam {
+    35% {
+      transform: translate(calc(var(--dir, 1) * 24vw), -30vh) scale(1.35);
+    }
+    70% {
+      transform: translate(calc(var(--dir, 1) * 8vw), -12vh) scale(1.1);
+    }
+    to {
+      transform: translate(calc(var(--dir, 1) * 30vw), -6vh) scale(1.25);
+    }
+  }
+  @keyframes pulse {
+    to {
+      opacity: 0.4;
+    }
   }
   .toss-screen {
     margin: auto;
@@ -703,6 +744,9 @@
     gap: var(--space-2);
   }
   .roster li {
+    transition:
+      background-color var(--duration-standard) ease,
+      color var(--duration-standard) ease;
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -801,6 +845,32 @@
     background: var(--danger);
     color: #fff;
   }
+  /* The two sides close in on the "vs" when the lobby appears. */
+  .versus .team {
+    animation: close-in 640ms var(--ease-enter) 120ms backwards;
+  }
+  .versus .team:last-child {
+    --from: 32px;
+  }
+  .vs {
+    animation: fade 400ms ease 420ms backwards;
+  }
+  @keyframes close-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--from, -32px));
+    }
+  }
+  /* The verdict is the one moment of the evening worth a pause. */
+  .reveal {
+    animation: reveal 700ms var(--ease-enter) 250ms backwards;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+  }
   @keyframes rise {
     from {
       opacity: 0;
@@ -880,6 +950,17 @@
   @media (prefers-reduced-motion: reduce) {
     .poi {
       animation: none;
+    }
+    .versus .team,
+    .reveal {
+      animation: fade 400ms ease backwards;
+    }
+    .tinted::before,
+    .tinted::after {
+      animation: none;
+    }
+    .roster li {
+      transition: none;
     }
     .controls {
       transition: none;

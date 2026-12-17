@@ -277,6 +277,14 @@ pub enum Action {
         from: usize,
         to: usize,
     },
+    /// Moves a speaker into another team, or within a team not on a side.
+    /// Teams on a side take part only before the debate starts.
+    TransferSpeaker {
+        from_team: u64,
+        from: usize,
+        to_team: u64,
+        to: usize,
+    },
     Start,
     Pause,
     /// Positive values give the speaker more time.
@@ -935,6 +943,47 @@ impl Debate {
                 let speaker = self.teams[i].speakers.remove(from);
                 self.teams[i].speakers.insert(to, speaker);
                 self.jury.move_slot(side, from, to);
+            }
+            Action::TransferSpeaker {
+                from_team,
+                from,
+                to_team,
+                to,
+            } => {
+                let src = self.team_index(from_team)?;
+                let dst = self.team_index(to_team)?;
+                let side_of = |id| self.sides.iter().position(|&s| s == id).map(|s| s as u8);
+                let (src_side, dst_side) = (side_of(from_team), side_of(to_team));
+                if src == dst && src_side.is_some() {
+                    return Err(Msg::new("Nie ma takiego miejsca", "No such position"));
+                }
+                if src_side.is_some() || dst_side.is_some() {
+                    self.require_not_started()?;
+                }
+                let dst_len = self.teams[dst].speakers.len() - usize::from(src == dst);
+                if from >= self.teams[src].speakers.len() || to > dst_len {
+                    return Err(Msg::new("Nie ma takiego miejsca", "No such position"));
+                }
+                if src != dst && self.teams[src].speakers.len() == 1 {
+                    return Err(Msg::new(
+                        "Drużyna musi mieć co najmniej jednego mówcę",
+                        "A team needs at least one speaker",
+                    ));
+                }
+                if src != dst && self.teams[dst].speakers.len() >= MAX_SPEAKERS {
+                    return Err(Msg::new(
+                        format!("Drużyna może mieć najwyżej {MAX_SPEAKERS} mówców"),
+                        format!("A team can have at most {MAX_SPEAKERS} speakers"),
+                    ));
+                }
+                let before = self.shape();
+                let speaker = self.teams[src].speakers.remove(from);
+                self.teams[dst].speakers.insert(to, speaker);
+                self.jury
+                    .transfer_slot(src_side.map(|s| (s, from)), dst_side.map(|s| (s, to)));
+                if self.shape() != before {
+                    self.build_speeches();
+                }
             }
             Action::Start => {
                 if self.running_since.is_none() {
@@ -1678,6 +1727,68 @@ mod tests {
         act(&mut d, mv(3, 1), 6_000);
         assert_eq!(d.side_team(PROP).speakers, ["D", "C", "A", "B"]);
         assert!(d.apply(mv(1, 9), 6_000).is_err());
+    }
+
+    #[test]
+    fn transfer_speaker_moves_between_any_teams() {
+        let mut d = Debate::default();
+        act(&mut d, save(1, &["A", "B"]), 0);
+        let [prop, opp] = d.sides;
+        let t = |from_team, from, to_team, to| Action::TransferSpeaker {
+            from_team,
+            from,
+            to_team,
+            to,
+        };
+        act(&mut d, t(prop, 0, opp, 1), 0);
+        assert_eq!(d.side_team(PROP).speakers, ["B"]);
+        assert_eq!(d.side_team(OPP).speakers.len(), 5);
+        assert_eq!(d.side_team(OPP).speakers[1], "A");
+        assert_eq!(d.turns.len(), 6);
+        assert!(d.is_consistent());
+        assert!(
+            d.apply(t(prop, 0, opp, 0), 0).is_err(),
+            "last speaker stays"
+        );
+        assert!(
+            d.apply(t(opp, 0, opp, 1), 0).is_err(),
+            "side order goes through moveSpeaker"
+        );
+        act(&mut d, t(opp, 4, prop, 0), 0);
+        assert!(d.apply(t(prop, 0, opp, 6), 0).is_err());
+        assert_eq!(d.sides, [prop, opp]);
+
+        act(
+            &mut d,
+            Action::SaveTeam {
+                id: None,
+                name: "C".into(),
+                speakers: vec!["X".into(), "Y".into()],
+            },
+            0,
+        );
+        let bench = d.teams.last().unwrap().id;
+        act(&mut d, t(bench, 0, bench, 1), 0);
+        assert_eq!(d.teams.last().unwrap().speakers, ["Y", "X"]);
+        act(&mut d, t(bench, 1, prop, 2), 0);
+        assert_eq!(d.side_team(PROP).speakers.len(), 3);
+        assert_eq!(d.turns.len(), 7);
+        assert!(d.is_consistent());
+
+        act(&mut d, Action::Start, 0);
+        assert!(d.apply(t(opp, 0, bench, 0), 1_000).is_err());
+        act(
+            &mut d,
+            Action::SaveTeam {
+                id: None,
+                name: "D".into(),
+                speakers: vec!["P".into(), "Q".into()],
+            },
+            1_000,
+        );
+        let other = d.teams.last().unwrap().id;
+        act(&mut d, t(other, 0, bench, 1), 1_000);
+        assert_eq!(d.teams[d.team_index(bench).unwrap()].speakers, ["Y", "P"]);
     }
 
     #[test]

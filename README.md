@@ -52,6 +52,7 @@ Stan zapisuje się po każdej zmianie. Po restarcie serwera debaty trwają dalej
 
 - Zakładka Drużyny: dowolna liczba drużyn (do 32, po 1 do 6 mówców), przypisanie do stanowisk Propozycja i Opozycja, zamiana stron.
 - Kolejność mówców zmienia się przeciąganiem uchwytu albo strzałkami góra/dół na uchwycie. Mówca, który już przemawiał, ma swoje miejsce zablokowane.
+- Wszystkie drużyny są w jednej sekcji: dwie w debacie, pod nimi pozostałe. Mówcę można przeciągnąć do dowolnej innej drużyny (albo przenieść strzałką w lewo lub prawo na uchwycie do sąsiedniej); przy krawędzi okna strona sama się przewija. Całą drużynę przeciąga się za belkę u góry jej karty na drużynę w debacie: zamieniają się miejscami. Drużyny w debacie przyjmują i oddają mówców tylko przed startem; oceny sędziów idą za mówcą, kolejność wystąpień układa się od nowa.
 - Do czasu rzutu monetą (albo ręcznego ustalenia stron w zakładce Drużyny) ekrany nie nazywają drużyn Propozycją ani Opozycją.
 - Rzut monetą jest w zakładce Prowadzenie, obok podglądu ekranu publiczności, i losuje, która z dwóch wybranych drużyn jest Propozycją. Animacja jest zsynchronizowana z ekranem publiczności. Losowanie i zmiany stron działają tylko przed rozpoczęciem debaty.
 - Czas na przygotowanie (Prowadzenie): odliczanie w minutach albo do wybranej godziny (np. 16:00), widoczne pod tezą na ekranie „Teza i składy”. Start pierwszej mowy je usuwa.

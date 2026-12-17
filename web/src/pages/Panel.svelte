@@ -87,6 +87,20 @@
   let sync = $state<Sync | null>(null)
   const tabs = $derived(TABS.filter((t) => !t.admin || role === 'admin'))
 
+  // One pill under the tabs slides to the active one. ResizeObserver keeps it
+  // fitted when the label changes width (language switch, late web font).
+  let nav = $state<HTMLElement>()
+  let pill = $state<{ x: number; y: number; w: number; h: number } | null>(null)
+  $effect(() => {
+    void tab
+    const el = nav?.querySelector<HTMLElement>('.tab[aria-current="page"]')
+    if (!el) return
+    const place = () => (pill = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight })
+    const observer = new ResizeObserver(place)
+    observer.observe(el)
+    return () => observer.disconnect()
+  })
+
   async function login(input: string, silent = false) {
     loginError = ''
     const key = input.replace(/[\s-]/g, '').toUpperCase()
@@ -213,7 +227,16 @@
           </span>
         </span>
       </div>
-      <nav aria-label={T.sections}>
+      <nav aria-label={T.sections} bind:this={nav}>
+        {#if pill}
+          <span
+            class="pill"
+            aria-hidden="true"
+            style:transform="translate({pill.x}px, {pill.y}px)"
+            style:width="{pill.w}px"
+            style:height="{pill.h}px"
+          ></span>
+        {/if}
         {#each tabs as t (t.id)}
           <button class="tab" aria-current={tab === t.id ? 'page' : undefined} onclick={() => (tab = t.id)}>
             {T.tabs[t.id]}
@@ -359,6 +382,7 @@
     background: var(--ok);
   }
   nav {
+    position: relative;
     display: flex;
     gap: var(--space-1);
     max-width: 100%;
@@ -368,7 +392,20 @@
     border-radius: var(--radius-m);
     background: var(--surface-2);
   }
+  .pill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: var(--radius-s);
+    background: var(--surface);
+    box-shadow: var(--shadow-resting), 0 0 0 1px var(--border);
+    transition:
+      transform 280ms var(--ease-out),
+      width 280ms var(--ease-out);
+  }
   .tab {
+    position: relative;
+    transition: color var(--duration-fast) ease;
     flex: none;
     white-space: nowrap;
     min-height: 36px;
@@ -384,9 +421,7 @@
     color: var(--text);
   }
   .tab[aria-current='page'] {
-    background: var(--surface);
     color: var(--text);
-    box-shadow: var(--shadow-resting), 0 0 0 1px var(--border);
   }
   .actions {
     display: flex;
@@ -425,6 +460,10 @@
   @media (prefers-reduced-motion: reduce) {
     .toast {
       animation: none;
+    }
+    .pill,
+    .tab {
+      transition: none;
     }
   }
 </style>

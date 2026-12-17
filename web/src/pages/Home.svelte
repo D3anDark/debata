@@ -108,11 +108,11 @@
   <button class="btn small ghost lang" lang={other} aria-label={T.switchLang} title={T.switchLang} onclick={() => setLang(other)}>
     {other.toUpperCase()}
   </button>
-  <img class="mark" src="/favicon.svg" alt="" />
-  <h1>{T.title}</h1>
-  <p class="lead">{T.lead}</p>
+  <img class="mark enter" src="/favicon.svg" alt="" />
+  <h1 class="enter">{T.title}</h1>
+  <p class="lead enter">{T.lead}</p>
 
-  <div class="choices">
+  <div class="choices enter">
     <section class="choice">
       <Icon name="plus" size={28} />
       <strong>{T.newTitle}</strong>
@@ -141,7 +141,7 @@
   </div>
 
   {#if rooms.length}
-    <section class="mine">
+    <section class="mine enter">
       <h2 class="eyebrow">{T.mine}</h2>
       <ul>
         {#each rooms as r (r.room)}

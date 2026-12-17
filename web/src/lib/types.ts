@@ -103,6 +103,7 @@ export type Action =
   | { type: 'coinToss'; teams: [number, number] }
   | { type: 'drawSquads'; count: number; perTeam: number; names: string[] }
   | { type: 'moveSpeaker'; side: Side; from: number; to: number }
+  | { type: 'transferSpeaker'; fromTeam: number; from: number; toTeam: number; to: number }
   | { type: 'start' }
   | { type: 'pause' }
   | { type: 'addTime'; secs: number }

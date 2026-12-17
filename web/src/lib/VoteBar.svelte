@@ -69,11 +69,26 @@
     height: 1.6em;
     border-radius: var(--radius-s);
     overflow: hidden;
+    animation: fill 900ms var(--ease-out) 300ms backwards;
+  }
+  @keyframes fill {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
   }
   .seg {
     flex-basis: 0;
     min-width: 6px;
     background: var(--side);
+    transition: flex-grow 500ms var(--ease-in-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bar {
+      animation-name: fade;
+    }
+    .seg {
+      transition: none;
+    }
   }
   .seg.side-none {
     background: color-mix(in srgb, var(--text-muted) 45%, transparent);

@@ -183,6 +183,25 @@ impl Jury {
         }
     }
 
+    /// Keeps speaker scores with a speaker who changes teams: `from` and `to`
+    /// are (side, slot) when that team is on a side, `None` for the others.
+    pub fn transfer_slot(&mut self, from: Option<(u8, usize)>, to: Option<(u8, usize)>) {
+        for j in &mut self.judges {
+            let slots = &mut j.card.speakers;
+            let s = match from {
+                Some((side, i)) if i < slots[side as usize].len() => slots[side as usize].remove(i),
+                _ => [None; SPEAKER_CATEGORIES],
+            };
+            if let Some((side, i)) = to {
+                let dst = &mut slots[side as usize];
+                if dst.len() < i {
+                    dst.resize(i, [None; SPEAKER_CATEGORIES]);
+                }
+                dst.insert(i, s);
+            }
+        }
+    }
+
     pub fn is_valid(&self, max_name: usize, max_speakers: usize) -> bool {
         self.judges.len() <= MAX_JUDGES
             && self.judges.iter().all(|j| {

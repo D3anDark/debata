@@ -1015,8 +1015,9 @@ async fn main() {
         .with_graceful_shutdown(async move {
             // SIGTERM is what systemd and container runtimes send; as PID 1 in a
             // container it would otherwise be ignored, and debates not yet saved lost.
-            let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-                .expect("SIGTERM handler");
+            let mut term =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                    .expect("SIGTERM handler");
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => {}
                 _ = term.recv() => {}

@@ -28,8 +28,12 @@
       replaceConfirm: (teams: string) => `Nowe składy zastąpią mówców w: ${teams}. Kontynuować?`,
       deleteConfirm: (name: string) => `Usunąć drużynę „${name}”?`,
       positions: 'Stanowiska',
-      inDebate: 'Drużyny w debacie',
-      reorderHint: 'Przeciągnij mówcę za uchwyt albo użyj strzałek, aby zmienić kolejność wystąpień.',
+      inDebate: 'W debacie',
+      bench: 'Pozostałe drużyny',
+      teamHint: 'Drużynę przeciągniesz za belkę u góry karty na drużynę w debacie, aby je zamienić.',
+      teamGrip: (name: string) => `Przeciągnij drużynę ${name} na miejsce innej drużyny`,
+      reorderHint: 'Przeciągnij mówcę za uchwyt albo użyj strzałek góra i dół, aby zmienić kolejność wystąpień.',
+      transferHint: 'Przeciągnięcie do innej drużyny (albo strzałka w lewo lub prawo) przenosi mówcę.',
       swap: 'Zamień strony',
       undecided:
         'Strony nie są jeszcze ustalone. Rzuć monetą w zakładce Prowadzenie, gdzie widać też ekran publiczności, albo ustal je ręcznie: lewa drużyna będzie Propozycją.',
@@ -40,7 +44,7 @@
       editLineup: 'Edytuj skład',
       editLineupOf: (name: string) => `Edytuj skład drużyny ${name}`,
       spoke: 'Już przemawiał',
-      grip: (name: string, n: number, total: number) => `Przesuń: ${name}, miejsce ${n} z ${total}. Strzałki góra i dół.`,
+      grip: (name: string, n: number, total: number) => `Przesuń: ${name}, miejsce ${n} z ${total}. Strzałki góra i dół, lewo i prawo do sąsiedniej drużyny.`,
       squads: 'Losowanie składów',
       squadsHint:
         'Wpisz osoby, po jednej w linii. Zostaną przetasowane i rozdzielone po równo, w losowej kolejności mówców. Najpierw zapełnią się drużyny w debacie, potem kolejne z listy; brakujące drużyny powstaną same.',
@@ -54,7 +58,6 @@
       editName: (name: string) => `Edytuj ${name}`,
       delete: 'Usuń',
       deleteName: (name: string) => `Usuń ${name}`,
-      occupied: 'Drużyna zajmuje stanowisko',
       editTeam: 'Edycja drużyny',
       name: 'Nazwa',
       lockedNote: 'Debata trwa: możesz poprawić nazwiska, ale nie liczbę mówców.',
@@ -77,8 +80,12 @@
       replaceConfirm: (teams: string) => `The new lineups will replace the speakers in: ${teams}. Continue?`,
       deleteConfirm: (name: string) => `Delete the team “${name}”?`,
       positions: 'Sides',
-      inDebate: 'Teams in the debate',
-      reorderHint: 'Drag a speaker by the handle or use the arrow keys to change the speaking order.',
+      inDebate: 'In the debate',
+      bench: 'Other teams',
+      teamHint: 'Drag a team by the bar at the top of its card onto a team in the debate to swap them.',
+      teamGrip: (name: string) => `Drag ${name} onto another team's place`,
+      reorderHint: 'Drag a speaker by the handle or use the up and down arrows to change the speaking order.',
+      transferHint: 'Dropping on another team (or the left or right arrow) moves the speaker there.',
       swap: 'Swap sides',
       undecided:
         'Sides are not decided yet. Toss a coin in the Run tab, where the audience screen is also shown, or set them manually: the left team will be the Proposition.',
@@ -89,7 +96,7 @@
       editLineup: 'Edit lineup',
       editLineupOf: (name: string) => `Edit the lineup of ${name}`,
       spoke: 'Already spoke',
-      grip: (name: string, n: number, total: number) => `Move: ${name}, position ${n} of ${total}. Up and down arrows.`,
+      grip: (name: string, n: number, total: number) => `Move: ${name}, position ${n} of ${total}. Up and down arrows, left and right to the next team.`,
       squads: 'Lineup draw',
       squadsHint:
         'Enter people, one per line. They will be shuffled and split evenly, in a random speaking order. Teams in the debate fill up first, then the next ones on the list; missing teams are created automatically.',
@@ -103,7 +110,6 @@
       editName: (name: string) => `Edit ${name}`,
       delete: 'Delete',
       deleteName: (name: string) => `Delete ${name}`,
-      occupied: 'The team holds a side',
       editTeam: 'Edit team',
       name: 'Name',
       lockedNote: 'The debate is underway: you can fix names, but not the number of speakers.',
@@ -127,48 +133,84 @@
   const teams = $derived(sideTeams(snap))
   const sideOf = (id: number): Side | null => (snap.sides[0] === id ? 0 : snap.sides[1] === id ? 1 : null)
 
-  // Reordered speakers shown until the server's snapshot catches up, so a
-  // drop does not flash the old order.
-  let pending = $state<{ side: Side; names: string[] } | null>(null)
+  const bench = $derived(snap.teams.filter((t) => sideOf(t.id) === null))
+  /** Teams in display order: the two sides, then the rest. Left and right arrows walk it. */
+  const order = $derived([...snap.sides, ...bench.map((t) => t.id)])
+  const byId = (id: number) => snap.teams.find((t) => t.id === id)
+
+  // Moved speakers shown until the server's snapshot catches up, so a drop
+  // does not flash the old lineup.
+  let pending = $state<Record<number, string[]> | null>(null)
   $effect(() => {
     void snap.teams
     pending = null
   })
-  const shown = (side: Side) => (pending?.side === side ? pending.names : teams[side].speakers)
+  const shown = (id: number) => pending?.[id] ?? byId(id)?.speakers ?? []
+  /** Whether a speaker can leave `src` for another team `dst`. */
+  const canTransfer = (src: number, dst: number) =>
+    src !== dst &&
+    !(started && (sideOf(src) !== null || sideOf(dst) !== null)) &&
+    shown(src).length > 1 &&
+    shown(dst).length < MAX_SPEAKERS
+  const locked = (id: number, i: number) => {
+    const side = sideOf(id)
+    return side !== null && slotLocked(snap, side, i)
+  }
 
-  async function move(side: Side, from: number, to: number, refocus = false) {
-    const names = [...shown(side)]
-    names.splice(to, 0, ...names.splice(from, 1))
-    pending = { side, names }
-    if (refocus) {
-      await tick()
-      document.querySelector<HTMLElement>(`[data-grip="${side}-${to}"]`)?.focus()
-    }
-    if (!(await run({ type: 'moveSpeaker', side, from, to }))) pending = null
+  async function focusGrip(id: number, i: number) {
+    await tick()
+    document.querySelector<HTMLElement>(`[data-grip="${id}-${i}"]`)?.focus()
+  }
+
+  /** Moves a speaker within a team or into another one. */
+  async function move(src: number, from: number, dst: number, to: number, refocus = false) {
+    const out = [...shown(src)]
+    const speaker = out.splice(from, 1)
+    const into = src === dst ? out : [...shown(dst)]
+    into.splice(to, 0, ...speaker)
+    pending = { [src]: out, [dst]: into }
+    if (refocus) focusGrip(dst, to)
+    const side = sideOf(src)
+    const action =
+      src === dst && side !== null
+        ? ({ type: 'moveSpeaker', side, from, to } as const)
+        : ({ type: 'transferSpeaker', fromTeam: src, from, toTeam: dst, to } as const)
+    if (!(await run(action))) pending = null
   }
 
   interface Drag {
-    side: Side
+    team: number
     from: number
+    /** The team the row would land in; another one only when it can take the speaker. */
+    target: number
     to: number
+    startX: number
     startY: number
+    /** Page scroll at the start, so rows follow the pointer while the page scrolls. */
+    scroll0: number
+    x: number
+    y: number
+    dx: number
     dy: number
     step: number
     min: number
     max: number
   }
   let drag = $state<Drag | null>(null)
+  // Plain records: hit testing reads them, nothing renders from them.
+  const columns: Record<number, HTMLElement | null> = {}
+  const lists: Record<number, HTMLElement | null> = {}
 
   /** Slots reachable from `from` without crossing a speech that already began. */
-  function range(side: Side, from: number): [number, number] {
+  function range(id: number, from: number): [number, number] {
     let min = from
     let max = from
-    while (min > 0 && !slotLocked(snap, side, min - 1)) min--
-    while (max < shown(side).length - 1 && !slotLocked(snap, side, max + 1)) max++
+    while (min > 0 && !locked(id, min - 1)) min--
+    while (max < shown(id).length - 1 && !locked(id, max + 1)) max++
     return [min, max]
   }
 
-  function onGripDown(e: PointerEvent, side: Side, from: number) {
+  function onGripDown(e: PointerEvent, team: number, from: number) {
     if (e.button !== 0) return
     const grip = e.currentTarget as HTMLElement
     const row = grip.closest('li')
@@ -176,42 +218,160 @@
     if (!row || !list) return
     e.preventDefault()
     grip.setPointerCapture(e.pointerId)
-    const [min, max] = range(side, from)
+    const [min, max] = range(team, from)
     const step = row.offsetHeight + parseFloat(getComputedStyle(list).rowGap || '0')
-    drag = { side, from, to: from, startY: e.clientY, dy: 0, step, min, max }
+    const { clientX: x, clientY: y } = e
+    drag = { team, from, target: team, to: from, startX: x, startY: y, scroll0: scrollY, x, y, dx: 0, dy: 0, step, min, max }
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(edgeScroll)
+  }
+
+  let frame = 0
+  $effect(() => () => cancelAnimationFrame(frame))
+
+  /** Scrolls the page while the pointer rests near the top or bottom edge, one frame at a time. */
+  function edgeScroll() {
+    const y = drag?.y ?? teamDrag?.y
+    if (y === undefined) return
+    const edge = 96
+    const speed = y < edge ? y - edge : y > innerHeight - edge ? y - innerHeight + edge : 0
+    if (speed !== 0) {
+      const before = scrollY
+      scrollBy(0, Math.round(speed / 5))
+      if (scrollY !== before) {
+        locate()
+        locateTeam()
+      }
+    }
+    frame = requestAnimationFrame(edgeScroll)
   }
 
   function onGripMove(e: PointerEvent) {
     if (!drag) return
+    drag.x = e.clientX
+    drag.y = e.clientY
+    locate()
+  }
+
+  /** Finds where the lifted row would land under the pointer. */
+  function locate() {
+    if (!drag) return
+    const scrolled = scrollY - drag.scroll0
+    drag.dx = drag.x - drag.startX
+    for (const id of order) {
+      const box = columns[id]?.getBoundingClientRect()
+      const list = lists[id]
+      if (id === drag.team || !box || !list || !canTransfer(drag.team, id)) continue
+      if (drag.x < box.left || drag.x > box.right || drag.y < box.top || drag.y > box.bottom) continue
+      drag.target = id
+      drag.dy = drag.y - drag.startY + scrolled
+      const top = list.getBoundingClientRect().top
+      drag.to = Math.min(shown(id).length, Math.max(0, Math.round((drag.y - top) / drag.step)))
+      return
+    }
+    drag.target = drag.team
     const lo = (drag.min - drag.from) * drag.step
     const hi = (drag.max - drag.from) * drag.step
-    drag.dy = Math.min(hi, Math.max(lo, e.clientY - drag.startY))
+    drag.dy = Math.min(hi, Math.max(lo, drag.y - drag.startY + scrolled))
     drag.to = drag.from + Math.round(drag.dy / drag.step)
   }
 
   function onGripUp() {
     if (!drag) return
-    const { side, from, to } = drag
+    const { team, from, target, to } = drag
     drag = null
-    if (to !== from) move(side, from, to)
+    if (target !== team || to !== from) move(team, from, target, to)
   }
 
-  function onGripKey(e: KeyboardEvent, side: Side, i: number) {
+  function onGripKey(e: KeyboardEvent, team: number, i: number) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const dst = order[order.indexOf(team) + (e.key === 'ArrowLeft' ? -1 : 1)]
+      if (dst === undefined || !canTransfer(team, dst)) return
+      e.preventDefault()
+      move(team, i, dst, Math.min(i, shown(dst).length), true)
+      return
+    }
     const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : null
     if (to === null) return
     e.preventDefault()
-    const [min, max] = range(side, i)
-    if (to >= min && to <= max) move(side, i, to, true)
+    const [min, max] = range(team, i)
+    if (to >= min && to <= max) move(team, i, team, to, true)
   }
 
-  function shift(side: Side, i: number): string | undefined {
-    if (!drag || drag.side !== side) return undefined
-    const { from, to, step, dy } = drag
-    if (i === from) return `translateY(${dy}px)`
+  function shift(team: number, i: number): string | undefined {
+    if (!drag) return undefined
+    const { from, target, to, step, dx, dy } = drag
+    if (team === drag.team && i === from) return `translate(${dx}px, ${dy}px)`
+    if (target !== drag.team) {
+      // Leaving: the rows below close the gap. Arriving: the rows from `to` make room.
+      if (team === drag.team && i > from) return `translateY(${-step}px)`
+      if (team === target && i >= to) return `translateY(${step}px)`
+      return undefined
+    }
+    if (team !== drag.team) return undefined
     if (from < to && i > from && i <= to) return `translateY(${-step}px)`
     if (to < from && i >= to && i < from) return `translateY(${step}px)`
     return undefined
   }
+
+  // Whole teams: a bench team dropped on a side takes it; a side team dropped on
+  // the other side swaps them, or on a bench team hands its side to that team.
+  interface TeamDrag {
+    team: number
+    startX: number
+    startY: number
+    scroll0: number
+    x: number
+    y: number
+    dx: number
+    dy: number
+    over: number | null
+  }
+  let teamDrag = $state<TeamDrag | null>(null)
+
+  function onTeamDown(e: PointerEvent, team: number) {
+    if (e.button !== 0 || started) return
+    e.preventDefault()
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    const { clientX: x, clientY: y } = e
+    teamDrag = { team, startX: x, startY: y, scroll0: scrollY, x, y, dx: 0, dy: 0, over: null }
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(edgeScroll)
+  }
+
+  function onTeamMove(e: PointerEvent) {
+    if (!teamDrag) return
+    teamDrag.x = e.clientX
+    teamDrag.y = e.clientY
+    locateTeam()
+  }
+
+  function locateTeam() {
+    if (!teamDrag) return
+    const { x, y } = teamDrag
+    teamDrag.dx = x - teamDrag.startX
+    teamDrag.dy = y - teamDrag.startY + scrollY - teamDrag.scroll0
+    const own = sideOf(teamDrag.team)
+    teamDrag.over =
+      order.find((id) => {
+        if (id === teamDrag?.team || (own === null && sideOf(id) === null)) return false
+        const box = columns[id]?.getBoundingClientRect()
+        return !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+      }) ?? null
+  }
+
+  function onTeamUp() {
+    if (!teamDrag) return
+    const { team, over } = teamDrag
+    teamDrag = null
+    if (over === null) return
+    const target = sideOf(over)
+    const side = target ?? sideOf(team)
+    if (side !== null) run({ type: 'assignTeam', side, team: target === null ? over : team })
+  }
+
+  const teamShift = (id: number) =>
+    teamDrag?.team === id ? `translate(${teamDrag.dx}px, ${teamDrag.dy}px)` : undefined
 
   function assign(e: Event & { currentTarget: HTMLSelectElement }, side: Side) {
     const select = e.currentTarget
@@ -271,18 +431,59 @@
   }
 </script>
 
+{#snippet notch(team: Team)}
+  <button
+    class="notch"
+    disabled={started}
+    aria-label={T.teamGrip(team.name)}
+    title={T.teamGrip(team.name)}
+    onpointerdown={(e) => onTeamDown(e, team.id)}
+    onpointermove={onTeamMove}
+    onpointerup={onTeamUp}
+    onpointercancel={() => (teamDrag = null)}
+  ></button>
+{/snippet}
+
+{#snippet lineup(id: number)}
+  <ol class="speakers" class:dragging={drag !== null && (drag.team === id || drag.target === id)} bind:this={lists[id]}>
+    {#each shown(id) as name, i (i)}
+      <li class:lifted={drag?.team === id && drag.from === i} style:transform={shift(id, i)}>
+        <span class="num">{i + 1}</span>
+        <span class="name" class:empty={!name}>{name || T.speaker(i + 1)}</span>
+        {#if locked(id, i)}
+          <span class="locked" title={T.spoke}>
+            <Icon name="lock" size={16} />
+            <span class="visually-hidden">{T.spoke}</span>
+          </span>
+        {:else}
+          <button
+            class="grip"
+            data-grip="{id}-{i}"
+            aria-label={T.grip(name || T.speaker(i + 1), i + 1, shown(id).length)}
+            onpointerdown={(e) => onGripDown(e, id, i)}
+            onpointermove={onGripMove}
+            onpointerup={onGripUp}
+            onpointercancel={() => (drag = null)}
+            onkeydown={(e) => onGripKey(e, id, i)}
+          >
+            <Icon name="grip" size={18} />
+          </button>
+        {/if}
+      </li>
+    {/each}
+  </ol>
+{/snippet}
+
 <div class="teams-page">
   <section class="card board" aria-labelledby="board-title">
     <div class="title-row">
       <div>
-        <h2 id="board-title" class="eyebrow">{decided ? T.positions : T.inDebate}</h2>
-        <p class="hint">{T.reorderHint}</p>
+        <h2 id="board-title" class="eyebrow">{T.teams(snap.teams.length)}</h2>
+        <p class="hint">{T.reorderHint} {T.transferHint}{#if !started}{' '}{T.teamHint}{/if}</p>
       </div>
-      {#if decided}
-        <button class="btn small" disabled={started} onclick={() => run({ type: 'swapSides' })}>
-          <Icon name="swap" size={16} /> {T.swap}
-        </button>
-      {/if}
+      <button class="btn small" disabled={snap.teams.length >= MAX_TEAMS} onclick={() => openEditor(null)}>
+        <Icon name="plus" size={16} /> {T.newTeam}
+      </button>
     </div>
     {#if !decided}
       <div class="note undecided">
@@ -296,17 +497,33 @@
       </p>
     {/if}
 
+    <div class="sub-row">
+      <h3 class="sub">{decided ? T.positions : T.inDebate}</h3>
+      {#if decided}
+        <button class="btn small" disabled={started} onclick={() => run({ type: 'swapSides' })}>
+          <Icon name="swap" size={16} /> {T.swap}
+        </button>
+      {/if}
+    </div>
     <div class="columns">
       {#each SIDES as side (side)}
         {@const team = teams[side]}
-        <div class="column side-{decided ? side : 'none'}">
+        {@const id = snap.sides[side]}
+        <div
+          class="column side-{decided ? side : 'none'}"
+          class:team-lifted={teamDrag?.team === id}
+          class:team-target={teamDrag?.over === id}
+          style:transform={teamShift(id)}
+          bind:this={columns[id]}
+        >
+          {@render notch(team)}
           <div class="column-head">
             <span class="position">{slotName(side)}</span>
             <div class="assign">
               <span class="monogram">{initials(team.name)}</span>
               <label class="grow">
                 <span class="visually-hidden">{decided ? T.teamAt(POSITION[side]) : T.team(side + 1)}</span>
-                <select class="input team-select" value={snap.sides[side]} disabled={started} onchange={(e) => assign(e, side)}>
+                <select class="input team-select" value={id} disabled={started} onchange={(e) => assign(e, side)}>
                   {#each snap.teams as t (t.id)}
                     <option value={t.id}>{t.name}</option>
                   {/each}
@@ -318,37 +535,40 @@
               </button>
             </div>
           </div>
-          <ol class="speakers" class:dragging={drag?.side === side}>
-            {#each shown(side) as name, i (i)}
-              {@const locked = slotLocked(snap, side, i)}
-              <li class:lifted={drag?.side === side && drag.from === i} style:transform={shift(side, i)}>
-                <span class="num">{i + 1}</span>
-                <span class="name" class:empty={!name}>{name || T.speaker(i + 1)}</span>
-                {#if locked}
-                  <span class="locked" title={T.spoke}>
-                    <Icon name="lock" size={16} />
-                    <span class="visually-hidden">{T.spoke}</span>
-                  </span>
-                {:else}
-                  <button
-                    class="grip"
-                    data-grip="{side}-{i}"
-                    aria-label={T.grip(name || T.speaker(i + 1), i + 1, shown(side).length)}
-                    onpointerdown={(e) => onGripDown(e, side, i)}
-                    onpointermove={onGripMove}
-                    onpointerup={onGripUp}
-                    onpointercancel={() => (drag = null)}
-                    onkeydown={(e) => onGripKey(e, side, i)}
-                  >
-                    <Icon name="grip" size={18} />
-                  </button>
-                {/if}
-              </li>
-            {/each}
-          </ol>
+          {@render lineup(id)}
         </div>
       {/each}
     </div>
+
+    {#if bench.length}
+      <h3 class="sub">{T.bench}</h3>
+      <div class="columns bench">
+        {#each bench as t (t.id)}
+          <div
+            class="column side-none enter"
+            class:team-lifted={teamDrag?.team === t.id}
+            class:team-target={teamDrag?.over === t.id}
+            style:transform={teamShift(t.id)}
+            bind:this={columns[t.id]}
+          >
+            {@render notch(t)}
+            <div class="assign">
+              <span class="monogram">{initials(t.name)}</span>
+              <strong class="grow team-name">{t.name}</strong>
+              <button class="btn icon small ghost" onclick={() => openEditor(t)} title={T.edit}>
+                <Icon name="edit" size={16} />
+                <span class="visually-hidden">{T.editName(t.name)}</span>
+              </button>
+              <button class="btn icon small ghost" onclick={() => remove(t)} title={T.delete}>
+                <Icon name="trash" size={16} />
+                <span class="visually-hidden">{T.deleteName(t.name)}</span>
+              </button>
+            </div>
+            {@render lineup(t.id)}
+          </div>
+        {/each}
+      </div>
+    {/if}
   </section>
 
   <section class="card squads" aria-labelledby="squads-title">
@@ -376,40 +596,6 @@
     </button>
   </section>
 
-  <section class="card pool" aria-labelledby="pool-title">
-    <div class="title-row">
-      <h2 id="pool-title" class="eyebrow">{T.teams(snap.teams.length)}</h2>
-      <button class="btn small" disabled={snap.teams.length >= MAX_TEAMS} onclick={() => openEditor(null)}>
-        <Icon name="plus" size={16} /> {T.newTeam}
-      </button>
-    </div>
-    <ul class="pool-list">
-      {#each snap.teams as t (t.id)}
-        {@const side = sideOf(t.id)}
-        <li class="side-{side ?? 'none'}">
-          <span class="monogram">{initials(t.name)}</span>
-          <span class="txt">
-            <strong>{t.name}</strong>
-            <small>{t.speakers.map((s, i) => s || T.speaker(i + 1)).join(', ')}</small>
-          </span>
-          {#if side !== null}<span class="badge">{slotName(side)}</span>{/if}
-          <button class="btn icon small ghost" onclick={() => openEditor(t)} title={T.edit}>
-            <Icon name="edit" size={16} />
-            <span class="visually-hidden">{T.editName(t.name)}</span>
-          </button>
-          <button
-            class="btn icon small ghost"
-            disabled={side !== null}
-            onclick={() => remove(t)}
-            title={side === null ? T.delete : T.occupied}
-          >
-            <Icon name="trash" size={16} />
-            <span class="visually-hidden">{T.deleteName(t.name)}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  </section>
 </div>
 
 <dialog bind:this={dialog} onclose={() => (editor = null)} aria-labelledby="editor-title">
@@ -477,9 +663,6 @@
     width: 100%;
     margin: 0 auto;
   }
-  .pool {
-    grid-column: 1 / -1;
-  }
   .squads textarea {
     resize: vertical;
   }
@@ -518,10 +701,79 @@
     min-width: 0;
   }
 
+  .sub-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .sub {
+    font-size: 0.85rem;
+    font-weight: 650;
+    color: var(--text-muted);
+  }
   .columns {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-4);
+  }
+  .columns.bench {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+  .column {
+    position: relative;
+  }
+  /* Grabber bar: the whole strip above the card's content is the handle. */
+  .notch {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--space-4);
+    border: 0;
+    border-radius: var(--radius-m) var(--radius-m) 0 0;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+  .notch::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--text-muted) 55%, transparent);
+    transition: background-color var(--duration-standard) var(--ease-out);
+  }
+  .notch:hover::after,
+  .notch:focus-visible::after,
+  .team-lifted .notch::after {
+    background: var(--text);
+  }
+  .notch:disabled {
+    cursor: default;
+  }
+  .notch:disabled::after {
+    display: none;
+  }
+  .team-lifted {
+    position: relative;
+    background-color: var(--surface);
+    z-index: var(--z-raised);
+    box-shadow: var(--shadow-floating);
+  }
+  .team-lifted .notch {
+    cursor: grabbing;
+  }
+  .team-target {
+    outline: 2px dashed var(--side);
+    outline-offset: 2px;
+  }
+  .team-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .column {
     display: grid;
@@ -642,47 +894,6 @@
     gap: var(--space-3);
   }
 
-  .pool-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: var(--space-3);
-  }
-  .pool-list li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-m);
-  }
-  .txt {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    line-height: 1.3;
-  }
-  .txt strong,
-  .txt small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .txt small {
-    color: var(--text-muted);
-  }
-  .badge {
-    flex: none;
-    padding: 2px var(--space-2);
-    border-radius: var(--radius-pill);
-    background: var(--side-soft);
-    color: var(--side);
-    font-size: 0.75rem;
-    font-weight: 650;
-  }
-
   dialog {
     width: min(460px, calc(100% - 2 * var(--space-4)));
     padding: 0;
@@ -694,6 +905,9 @@
   }
   dialog::backdrop {
     background: oklch(0% 0 0 / 0.35);
+  }
+  dialog[open]::backdrop {
+    animation: fade var(--duration-standard) ease;
   }
   dialog[open] {
     animation: pop var(--duration-standard) var(--ease-enter);
@@ -741,7 +955,8 @@
       grid-template-columns: 1fr;
       padding: var(--space-3);
     }
-    .columns {
+    .columns,
+    .columns.bench {
       grid-template-columns: 1fr;
     }
   }
@@ -749,7 +964,8 @@
     .speakers.dragging li:not(.lifted) {
       transition: none;
     }
-    dialog[open] {
+    dialog[open],
+    dialog[open]::backdrop {
       animation: none;
     }
   }

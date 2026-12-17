@@ -66,7 +66,7 @@
       team: (n: number) => `Drużyna ${n}`,
       tossAgain: 'Rzuć ponownie',
       tossCoin: 'Rzuć monetą',
-      onScreen: 'Na ekranie',
+      backToLobby: 'Wróć do tezy i składów',
       showResult: 'Pokaż wynik',
       order: 'Kolejność wystąpień',
       pois: (n: number) => ` · informacje: ${n}`,
@@ -133,7 +133,7 @@
       team: (n: number) => `Team ${n}`,
       tossAgain: 'Toss again',
       tossCoin: 'Toss the coin',
-      onScreen: 'On screen',
+      backToLobby: 'Back to motion and teams',
       showResult: 'Show result',
       order: 'Running order',
       pois: (n: number) => ` · POIs: ${n}`,
@@ -509,7 +509,7 @@
           </button>
           {#if snap.toss}
             {#if snap.screen === 'toss'}
-              <button class="btn" disabled><Icon name="check" size={18} /> {T.onScreen}</button>
+              <button class="btn" onclick={() => showScreen(snap.screen, 'lobby')}>{T.backToLobby}</button>
             {:else}
               <button class="btn" onclick={() => showScreen(snap.screen, 'toss')}>{T.showResult}</button>
             {/if}
